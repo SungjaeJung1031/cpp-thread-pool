@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    name: ${{ matrix.compiler.cxx }} / ${{ matrix.config.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+          - { cxx: g++ }
+          - { cxx: clang++ }
+        config:
+          - { name: Release, build_type: Release, sanitizer: "" }
+          - { name: ASan, build_type: Debug, sanitizer: address }
+          - { name: TSan, build_type: Debug, sanitizer: thread }
+    steps:
+      - uses: actions/checkout@v4
+
+      # TSan can't map its shadow memory with the runner's default high ASLR entropy
+      - name: Lower ASLR entropy for TSan
+        if: matrix.config.sanitizer == 'thread'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.config.build_type }}
+          -DTP_SANITIZER=${{ matrix.config.sanitizer }}
+          -DTP_BUILD_BENCHMARKS=${{ matrix.config.sanitizer == '' && 'ON' || 'OFF' }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --repeat until-fail:3
