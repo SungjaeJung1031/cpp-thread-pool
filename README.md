@@ -7,7 +7,7 @@ work-stealing, NUMA-aware scheduler. Every step is tested under ThreadSanitizer 
 AddressSanitizer and measured with Google Benchmark.
 
 Design notes and results are written up on my blog:
-[C++20 thread pool](https://sungjaejung1031.github.io/blog/cpp20-thread-pool).
+[C++20 thread pool](https://sungjaejung1031.github.io/blog/cpp-topics/thread-pool/).
 
 ## Usage
 
@@ -78,7 +78,7 @@ Queue-only microbenchmark (each thread does push + pop on one shared queue, ns p
 Lock-free is not automatically faster. Under heavy contention on 4 cores, CAS retries and cache
 line ping-pong make it slower than a mutex, which parks waiting threads instead. Padding the indices
 onto separate cache lines helps by 15 to 25% at 4 and 8 threads. Details:
-[part 2 of the blog series](https://sungjaejung1031.github.io/blog/cpp20-thread-pool/lock-free-queue).
+[part 2 of the blog series](https://sungjaejung1031.github.io/blog/cpp-topics/thread-pool/lock-free-queue).
 
 ## License
 
