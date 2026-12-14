@@ -1,3 +1,4 @@
+#include <tp/lock_free_thread_pool.hpp>
 #include <tp/thread_pool.hpp>
 
 #include <gtest/gtest.h>
@@ -15,36 +16,42 @@
 
 namespace {
 
-TEST(ThreadPool, ReturnsTaskResult) {
-  tp::ThreadPool pool(2);
+// Every pool implementation must pass the same behavioral tests.
+template <class Pool>
+class ThreadPoolTest : public ::testing::Test {};
+using PoolTypes = ::testing::Types<tp::ThreadPool, tp::LockFreeThreadPool>;
+TYPED_TEST_SUITE(ThreadPoolTest, PoolTypes);
+
+TYPED_TEST(ThreadPoolTest, ReturnsTaskResult) {
+  TypeParam pool(2);
   auto f = pool.submit([](int a, int b) { return a + b; }, 2, 3);
   EXPECT_EQ(f.get(), 5);
 }
 
-TEST(ThreadPool, ZeroThreadsMeansOne) {
-  tp::ThreadPool pool(0);
+TYPED_TEST(ThreadPoolTest, ZeroThreadsMeansOne) {
+  TypeParam pool(0);
   EXPECT_EQ(pool.size(), 1u);
   EXPECT_EQ(pool.submit([] { return 42; }).get(), 42);
 }
 
-TEST(ThreadPool, SupportsMoveOnlyArguments) {
-  tp::ThreadPool pool(1);
+TYPED_TEST(ThreadPoolTest, SupportsMoveOnlyArguments) {
+  TypeParam pool(1);
   auto f = pool.submit([](std::unique_ptr<int> p) { return *p * 2; },
                        std::make_unique<int>(21));
   EXPECT_EQ(f.get(), 42);
 }
 
-TEST(ThreadPool, PropagatesExceptionsThroughFuture) {
-  tp::ThreadPool pool(1);
+TYPED_TEST(ThreadPoolTest, PropagatesExceptionsThroughFuture) {
+  TypeParam pool(1);
   auto f = pool.submit([]() -> int { throw std::runtime_error("boom"); });
   EXPECT_THROW(f.get(), std::runtime_error);
 }
 
-TEST(ThreadPool, RunsManyTasks) {
+TYPED_TEST(ThreadPoolTest, RunsManyTasks) {
   constexpr int kTasks = 10'000;
   std::atomic<int> counter{0};
   {
-    tp::ThreadPool pool(4);
+    TypeParam pool(4);
     std::vector<std::future<void>> futures;
     futures.reserve(kTasks);
     for (int i = 0; i < kTasks; ++i) {
@@ -55,11 +62,11 @@ TEST(ThreadPool, RunsManyTasks) {
   EXPECT_EQ(counter.load(), kTasks);
 }
 
-TEST(ThreadPool, DestructorDrainsQueuedTasks) {
+TYPED_TEST(ThreadPoolTest, DestructorDrainsQueuedTasks) {
   constexpr int kTasks = 1'000;
   std::atomic<int> counter{0};
   {
-    tp::ThreadPool pool(2);
+    TypeParam pool(2);
     for (int i = 0; i < kTasks; ++i) {
       (void)pool.submit([&counter] { counter.fetch_add(1, std::memory_order_relaxed); });
     }
@@ -67,11 +74,11 @@ TEST(ThreadPool, DestructorDrainsQueuedTasks) {
   EXPECT_EQ(counter.load(), kTasks);
 }
 
-TEST(ThreadPool, RunsTasksConcurrently) {
+TYPED_TEST(ThreadPoolTest, RunsTasksConcurrently) {
   // Each task blocks until all kThreads tasks have started. This only
   // completes if the pool really runs them on kThreads different threads.
   constexpr std::size_t kThreads = 4;
-  tp::ThreadPool pool(kThreads);
+  TypeParam pool(kThreads);
   std::latch all_started(static_cast<std::ptrdiff_t>(kThreads));
   std::mutex m;
   std::set<std::thread::id> ids;
@@ -92,12 +99,12 @@ TEST(ThreadPool, RunsTasksConcurrently) {
   EXPECT_EQ(ids.size(), kThreads);
 }
 
-TEST(ThreadPool, SubmitFromManyThreads) {
+TYPED_TEST(ThreadPoolTest, SubmitFromManyThreads) {
   constexpr int kProducers = 8;
   constexpr int kPerProducer = 1'000;
   std::atomic<int> counter{0};
   {
-    tp::ThreadPool pool(4);
+    TypeParam pool(4);
     std::vector<std::jthread> producers;
     for (int p = 0; p < kProducers; ++p) {
       producers.emplace_back([&] {

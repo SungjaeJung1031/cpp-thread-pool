@@ -1,3 +1,4 @@
+#include <tp/lock_free_thread_pool.hpp>
 #include <tp/thread_pool.hpp>
 
 #include <benchmark/benchmark.h>
@@ -22,8 +23,9 @@ std::uint64_t spin(std::int64_t iterations) {
 constexpr int kTasks = 1'000;
 
 // range(0) = work per task (loop iterations), 0 = pure scheduling overhead
-void BM_ThreadPool(benchmark::State& state) {
-  tp::ThreadPool pool;
+template <class Pool>
+void BM_Pool(benchmark::State& state) {
+  Pool pool;
   const auto work = state.range(0);
   std::vector<std::future<std::uint64_t>> futures;
   futures.reserve(kTasks);
@@ -61,7 +63,8 @@ void BM_Serial(benchmark::State& state) {
 
 #define TP_WORK_SIZES ->Arg(0)->Arg(100)->Arg(10'000)->UseRealTime()->Unit(benchmark::kMicrosecond)
 BENCHMARK(BM_Serial) TP_WORK_SIZES;
-BENCHMARK(BM_ThreadPool) TP_WORK_SIZES;
+BENCHMARK(BM_Pool<tp::ThreadPool>)->Name("BM_MutexPool") TP_WORK_SIZES;
+BENCHMARK(BM_Pool<tp::LockFreeThreadPool>)->Name("BM_LockFreePool") TP_WORK_SIZES;
 BENCHMARK(BM_StdAsync) TP_WORK_SIZES;
 
 }  // namespace

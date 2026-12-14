@@ -12,9 +12,9 @@ Design notes and results are written up on my blog:
 ## Usage
 
 ```cpp
-#include <tp/thread_pool.hpp>
+#include <tp/lock_free_thread_pool.hpp>    // or <tp/thread_pool.hpp> for the mutex baseline
 
-tp::ThreadPool pool;                       // one worker per hardware thread
+tp::LockFreeThreadPool pool;               // one worker per hardware thread
 auto sum = pool.submit([](int a, int b) { return a + b; }, 2, 3);
 std::cout << sum.get() << '\n';            // 5; exceptions are rethrown by get()
 ```
@@ -42,26 +42,43 @@ CI builds with GCC and Clang in Release, ASan, and TSan configurations on every 
 
 - [x] **v0.1 Baseline**: single shared queue, `std::mutex` + `std::condition_variable_any`,
       `std::jthread` / `std::stop_token` shutdown that drains queued work
-- [ ] Lock-free bounded MPMC queue (cache-line padded indices)
+- [x] **v0.2 Lock-free**: bounded MPMC queue (Vyukov), cache-line padded indices,
+      spin-then-sleep workers with `std::atomic::wait`, wake-ups only when a worker sleeps
 - [ ] `std::memory_order` study: where `relaxed` is safe and what stronger orderings cost
 - [ ] Per-worker deques with work stealing
 - [ ] NUMA-aware scheduling: thread pinning, first-touch allocation, node-local stealing
 - [ ] Allocation-free task storage (replace `std::function` + `shared_ptr<packaged_task>`)
 
-## Baseline results
+## Results
 
-1,000 tasks per iteration, each running `N` iterations of a xorshift loop. Wall-clock time per batch.
-Measured on a 4-vCPU cloud VM (GCC 13, `-O3`); numbers are only meant for comparing designs.
+1,000 tasks per batch, each running `N` iterations of a xorshift loop. Wall-clock time per batch
+(median of 3). Measured on a 4-vCPU cloud VM (GCC 13, `-O3`); numbers are only meant for comparing
+designs.
 
-| Work per task (N) | Serial | `tp::ThreadPool` (baseline) | `std::async` |
+| Work per task (N) | Serial | Mutex pool (v0.1) | Lock-free pool (v0.2) | `std::async` |
+|---:|---:|---:|---:|---:|
+| 0 | 0.2 µs | 16,165 µs | 783 µs | 42,470 µs |
+| 100 | 178 µs | 14,253 µs | 802 µs | 40,507 µs |
+| 10,000 | 21,233 µs | 6,627 µs | 6,422 µs | 48,464 µs |
+
+- For small tasks the lock-free pool is about **20x faster**. With spinning disabled it is only
+  about 2.4x faster (6,753 µs), so most of the gain comes from avoiding sleep/wake round trips
+  through the kernel, not from removing the lock. The trade-off is CPU burned while spinning.
+- For large tasks both pools are equal: the work dominates and workers never go to sleep.
+
+Queue-only microbenchmark (each thread does push + pop on one shared queue, ns per pair):
+
+| Threads | Mutex queue | Lock-free, padded | Lock-free, unpadded |
 |---:|---:|---:|---:|
-| 0 | 0.14 µs | 14,957 µs | 35,430 µs |
-| 100 | 141 µs | 13,411 µs | 30,754 µs |
-| 10,000 | 15,698 µs | 5,330 µs | 35,796 µs |
+| 1 | 44 | 16 | 18 |
+| 2 | 541 | 343 | 361 |
+| 4 | 584 | 995 | 1,195 |
+| 8 | 986 | 3,126 | 4,220 |
 
-The baseline already beats a thread per task (`std::async`) and gives a ~3x speedup on 4 cores
-once tasks are large enough. For small tasks, the single mutex-protected queue dominates
-(roughly 13–15 µs per task), which is exactly what the next steps are meant to fix.
+Lock-free is not automatically faster. Under heavy contention on 4 cores, CAS retries and cache
+line ping-pong make it slower than a mutex, which parks waiting threads instead. Padding the indices
+onto separate cache lines helps by 15 to 25% at 4 and 8 threads. Details:
+[part 2 of the blog series](https://sungjaejung1031.github.io/blog/cpp20-thread-pool/lock-free-queue).
 
 ## License
 
