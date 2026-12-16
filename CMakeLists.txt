@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(TP_BUILD_TESTS "Build unit tests" ON)
 option(TP_BUILD_BENCHMARKS "Build benchmarks" ON)
+option(TP_BUILD_EXAMPLES "Build memory-order examples" ON)
 set(TP_SANITIZER "" CACHE STRING "Sanitizer to enable: address, thread, or empty")
 
 find_package(Threads REQUIRED)
@@ -54,4 +55,8 @@ if(TP_BUILD_BENCHMARKS)
   set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(benchmark)
   add_subdirectory(bench)
+endif()
+
+if(TP_BUILD_EXAMPLES)
+  add_subdirectory(examples)
 endif()

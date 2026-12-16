@@ -31,6 +31,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/bench/tp_bench
+./build/examples/store_buffering
 
 # With a sanitizer (address or thread)
 cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DTP_SANITIZER=thread -DTP_BUILD_BENCHMARKS=OFF
@@ -44,7 +45,9 @@ CI builds with GCC and Clang in Release, ASan, and TSan configurations on every 
       `std::jthread` / `std::stop_token` shutdown that drains queued work
 - [x] **v0.2 Lock-free**: bounded MPMC queue (Vyukov), cache-line padded indices,
       spin-then-sleep workers with `std::atomic::wait`, wake-ups only when a worker sleeps
-- [ ] `std::memory_order` study: where `relaxed` is safe and what stronger orderings cost
+- [x] **Memory ordering examples** (`examples/memory_order/`): a store buffering litmus test
+      (release/acquire vs `seq_cst`) and a message passing example that ThreadSanitizer flags when
+      the flag is `relaxed`. Write-up: [part 3](https://sungjaejung1031.github.io/blog/cpp-topics/thread-pool/memory-ordering)
 - [ ] Per-worker deques with work stealing
 - [ ] NUMA-aware scheduling: thread pinning, first-touch allocation, node-local stealing
 - [ ] Allocation-free task storage (replace `std::function` + `shared_ptr<packaged_task>`)

@@ -1,0 +1,9 @@
+add_executable(store_buffering memory_order/store_buffering.cpp)
+target_link_libraries(store_buffering PRIVATE tp::tp tp_project_options)
+
+add_executable(message_passing memory_order/message_passing.cpp)
+target_link_libraries(message_passing PRIVATE tp::tp tp_project_options)
+
+add_executable(message_passing_relaxed memory_order/message_passing.cpp)
+target_compile_definitions(message_passing_relaxed PRIVATE TP_RELAXED_FLAG)
+target_link_libraries(message_passing_relaxed PRIVATE tp::tp tp_project_options)
